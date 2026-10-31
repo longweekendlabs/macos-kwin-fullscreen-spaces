@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Prevent MouseTiler drag/drop maximization from opening an unintended dedicated Space. Ignore maximize requests during window movement and for 600 ms after a drag ends.
+
 ## [1.0] - 2026-10-26
 
 ### Changed

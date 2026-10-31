@@ -265,13 +265,32 @@ function watchWindow(window) {
 
     var pendingFullMaximize = false;
     var suppressMaximize = false;
+    var interactiveMoveResize = false;
+    var lastMoveResizeFinished = -Infinity;
+
+    window.interactiveMoveResizeStarted.connect(function() {
+        interactiveMoveResize = true;
+        pendingFullMaximize = false;
+    });
+    window.interactiveMoveResizeFinished.connect(function() {
+        interactiveMoveResize = false;
+        lastMoveResizeFinished = Date.now();
+        pendingFullMaximize = false;
+    });
 
     window.maximizedAboutToChange.connect(function(mode) {
         if (suppressMaximize) {
             return;
         }
 
-        pendingFullMaximize = ((mode & 3) === 3) && pointerIsOverMaximizeButton(window);
+        // Tilers maximize while dragging or immediately after a drop. The
+        // pointer can still overlap the title-bar button at that moment.
+        // Only interpret a focused, non-drag maximize as a Space request.
+        pendingFullMaximize = ((mode & 3) === 3) &&
+            workspace.activeWindow === window &&
+            !interactiveMoveResize && !window.move && !window.resize &&
+            Date.now() - lastMoveResizeFinished > 600 &&
+            pointerIsOverMaximizeButton(window);
     });
 
     window.maximizedChanged.connect(function() {
