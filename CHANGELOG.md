@@ -2,8 +2,16 @@
 
 ## [Unreleased]
 
+### Added
+
+- Open Plex on a temporary desktop named Plex in position 2. Existing fullscreen Spaces shift right while keeping their names and windows.
+- Remove the Plex desktop when its last app window closes or moves away. Other app windows, including minimized ones, keep it available.
+
 ### Fixed
 
+- Keep Plex maximization on its own desktop instead of creating an additional fullscreen Space.
+- Return fullscreen Space windows to the main desktop if their original Plex desktop has been removed.
+- Recover the Plex desktop after a script reload without creating a duplicate.
 - Prevent MouseTiler drag/drop maximization from opening an unintended dedicated Space. Ignore maximize requests during window movement and for 600 ms after a drag ends.
 
 ## [1.0] - 2026-10-26

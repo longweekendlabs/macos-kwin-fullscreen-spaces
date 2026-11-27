@@ -16,6 +16,16 @@ When you click the square button, the script:
 
 The top-left corner is registered only while a managed Space exists. The script does not register the top-center edge.
 
+## Plex gets a temporary second desktop
+
+Open Plex and the script creates a desktop named **Plex** in position 2, moves Plex there, and switches to it. You keep only your usual desktop when Plex is closed and its desktop is empty.
+
+If a fullscreen Space already occupies position 2, it shifts to position 3 and keeps its name and window. Closing Plex removes its desktop only when no other app windows remain there. If another app stays behind, the desktop remains until that app closes or moves away. Minimized windows count; windows shown on all desktops do not.
+
+Plex uses this desktop instead of opening another Space when maximized. Its own fullscreen behavior is preserved.
+
+In Plex's **Special Window Settings**, remove any **Virtual Desktops** assignment. Temporary desktops get new IDs when recreated, so a forced desktop rule can prevent the script from moving Plex correctly. You can keep a **Fullscreen** rule. The installer does not change your window rules automatically.
+
 ## Requirements
 
 - KDE Plasma 6 with KWin
