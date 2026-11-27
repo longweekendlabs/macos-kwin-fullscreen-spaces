@@ -1,5 +1,107 @@
 var sessions = [];
 var overviewEdgesRegistered = false;
+var plexDesktop = null;
+var changingPlexDesktop = false;
+
+function isPlexWindow(window) {
+    return !!window && window.normalWindow && !window.deleted &&
+        String(window.resourceClass).toLowerCase() === "plex";
+}
+
+function cleanupPlexDesktop(exceptWindow) {
+    if (!plexDesktop || changingPlexDesktop) {
+        return;
+    }
+    var desktops = workspace.desktops;
+    var present = false;
+    for (var i = 0; i < desktops.length; i++) {
+        if (desktops[i].id === plexDesktop.id) {
+            present = true;
+        }
+    }
+    if (!present) {
+        plexDesktop = null;
+        return;
+    }
+    var windows = workspace.stackingOrder;
+    for (var w = 0; w < windows.length; w++) {
+        var window = windows[w];
+        if (!window || window === exceptWindow || window.deleted ||
+            (!window.normalWindow && !window.dialog) || window.onAllDesktops) {
+            continue;
+        }
+        var memberships = window.desktops || [];
+        for (var d = 0; d < memberships.length; d++) {
+            if (memberships[d].id === plexDesktop.id) {
+                return;
+            }
+        }
+    }
+
+    // A Space may have been opened from Plex's desktop. Repair its return
+    // references before removing that desktop, so leaving the Space stays safe.
+    var removed = plexDesktop;
+    var fallback = desktops[0];
+    if (fallback.id === removed.id || desktops.length < 2) {
+        return;
+    }
+    changingPlexDesktop = true;
+    plexDesktop = null;
+    for (var s = 0; s < sessions.length; s++) {
+        var session = sessions[s];
+        if (session.returnDesktop && session.returnDesktop.id === removed.id) {
+            session.returnDesktop = fallback;
+        }
+        for (var o = 0; o < session.originalDesktops.length; o++) {
+            if (session.originalDesktops[o].id === removed.id) {
+                session.originalDesktops[o] = fallback;
+            }
+        }
+    }
+    if (workspace.currentDesktop.id === removed.id) {
+        workspace.currentDesktop = fallback;
+    }
+    workspace.removeDesktop(removed);
+    changingPlexDesktop = false;
+}
+
+function placePlexWindow(window, activate) {
+    if (!isPlexWindow(window) || getSession(window)) {
+        return;
+    }
+    changingPlexDesktop = true;
+    var desktops = workspace.desktops;
+    if (!plexDesktop) {
+        var oldCount = desktops.length;
+        // createDesktop uses a zero-based insertion position. Existing Spaces
+        // keep their IDs and names when Plex takes the second position.
+        workspace.createDesktop(1, "Plex");
+        desktops = workspace.desktops;
+        if (desktops.length !== oldCount + 1) {
+            changingPlexDesktop = false;
+            return;
+        }
+        plexDesktop = desktops[1];
+    }
+    window.desktops = [plexDesktop];
+    changingPlexDesktop = false;
+    if (activate) {
+        workspace.currentDesktop = plexDesktop;
+        workspace.activeWindow = window;
+    }
+}
+
+function watchPlexDesktopOccupancy(window) {
+    if (!window) {
+        return;
+    }
+    window.desktopsChanged.connect(function() {
+        cleanupPlexDesktop(null);
+    });
+    window.closed.connect(function() {
+        cleanupPlexDesktop(window);
+    });
+}
 
 // KWin can preserve a script-owned edge callback across a package upgrade. Clear
 // this script's old top-edge callback before rebuilding sessions below, so a
@@ -179,7 +281,7 @@ function enterFullscreenSpace(window) {
         !window.normalWindow ||
         !window.fullScreenable ||
         window.deleted ||
-        getSession(window)) {
+        getSession(window) || isPlexWindow(window)) {
         return;
     }
 
@@ -313,7 +415,7 @@ function watchWindow(window) {
         var isFullMax = pendingFullMaximize && (window.maximizeMode & 3) === 3;
         pendingFullMaximize = false;
 
-        if (!isFullMax) {
+        if (!isFullMax || isPlexWindow(window)) {
             return;
         }
 
@@ -430,16 +532,33 @@ function restoreExistingFullscreenSpaces() {
     }
 }
 
+// Recover Spaces before routing Plex; startup must not reinterpret Plex's
+// dedicated desktop as a fullscreen Space or change an existing Space's ID.
+restoreExistingFullscreenSpaces();
+var startupDesktops = workspace.desktops;
+for (var p = 1; p < startupDesktops.length; p++) {
+    if (startupDesktops[p].name === "Plex") {
+        plexDesktop = startupDesktops[p];
+        break;
+    }
+}
 var existing = workspace.stackingOrder;
 for (var i = 0; i < existing.length; i++) {
     watchWindow(existing[i]);
+    watchPlexDesktopOccupancy(existing[i]);
+    placePlexWindow(existing[i], false);
 }
+cleanupPlexDesktop(null);
 
 workspace.windowAdded.connect(function(window) {
     watchWindow(window);
+    watchPlexDesktopOccupancy(window);
+    placePlexWindow(window, true);
 });
 
-restoreExistingFullscreenSpaces();
+workspace.windowRemoved.connect(function() {
+    cleanupPlexDesktop(null);
+});
 
 registerShortcut(
     "Leave macOS Fullscreen Space",
@@ -498,6 +617,7 @@ function reconcileFullscreenSpaces() {
 
 workspace.currentDesktopChanged.connect(function() {
     reconcileFullscreenSpaces();
+    cleanupPlexDesktop(null);
 });
 
 // Overview commonly activates the moved window only after the desktop change.
@@ -513,6 +633,7 @@ workspace.windowActivated.connect(function(window) {
         }
     }
     reconcileFullscreenSpaces();
+    cleanupPlexDesktop(null);
 });
 
 // The Overview edge is intentionally owned by this script. This keeps the
